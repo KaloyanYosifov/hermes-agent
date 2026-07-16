@@ -98,14 +98,17 @@ _LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS = (
 )
 # Adaptive families that reject the "xhigh" effort (arrived with Opus 4.7) and still accept
 # sampling params.
-_NO_XHIGH_CLAUDE_SUBSTRINGS = ("claude-opus-4-6", "claude-opus-4.6", "claude-sonnet-4-6", "claude-sonnet-4.6")
+_NO_XHIGH_CLAUDE_SUBSTRINGS = (
+    "claude-opus-4-6", "claude-opus-4.6", "claude-sonnet-4-6", "claude-sonnet-4.6")
 # Adaptive families where thinking is mandatory: ``thinking: {"type": "disabled"}`` answers HTTP
 # 400 (Portal flags them ``reasoning.mandatory``). The failure is asymmetric — a missing entry
 # 400s the turn, a spurious one only leaves thinking on — so when in doubt, add the family.
-_MANDATORY_THINKING_CLAUDE_SUBSTRINGS = ("claude-fable", "claude-mythos", "claude-opus-5-5", "claude-opus-5.5")
+_MANDATORY_THINKING_CLAUDE_SUBSTRINGS = (
+    "claude-fable", "claude-mythos", "claude-opus-5-5", "claude-opus-5.5")
 # Families whose documented "off" is ``thinking: {"type": "between_tools"}`` (no up-front thinking,
 # short notes between tool calls): ``disabled`` 400s there with a message pointing at it.
-_BETWEEN_TOOLS_OFF_CLAUDE_SUBSTRINGS = ("claude-sonnet-5-5", "claude-sonnet-5.5")
+_BETWEEN_TOOLS_OFF_CLAUDE_SUBSTRINGS = (
+    "claude-sonnet-5-5", "claude-sonnet-5.5")
 
 
 def _is_claude_model(model: str | None) -> bool:
@@ -139,7 +142,8 @@ def _get_anthropic_max_output(model: str) -> int:
     ``_ANTHROPIC_OUTPUT_LIMITS`` (so date-stamped ids and ``:1m``/``:fast`` suffixes resolve, and
     ``claude-3-5-sonnet`` beats ``claude-3-5``). Dots normalize to hyphens (``claude-opus-4.6``)."""
     m = model.lower().replace(".", "-")
-    best_key = max((key for key in _ANTHROPIC_OUTPUT_LIMITS if key in m), key=len, default=None)
+    best_key = max(
+        (key for key in _ANTHROPIC_OUTPUT_LIMITS if key in m), key=len, default=None)
     return _ANTHROPIC_OUTPUT_LIMITS[best_key] if best_key else _ANTHROPIC_DEFAULT_OUTPUT_LIMIT
 
 
@@ -155,14 +159,16 @@ def _resolve_positive_anthropic_max_tokens(value) -> Optional[int]:
             return None
     except Exception:  # e.g. OverflowError for ints too large for float
         return None
-    return int(value) if int(value) > 0 else None  # int() truncates toward zero for floats
+    # int() truncates toward zero for floats
+    return int(value) if int(value) > 0 else None
 
 
 def _resolve_anthropic_messages_max_tokens(requested, model: str, context_length: Optional[int] = None) -> int:
     """``requested`` when it is a positive finite number, else the model's output ceiling. Raises
     ValueError if neither is positive. The context-window clamp is the caller's job so the
     positive-value contract stays endpoint-agnostic."""
-    resolved = _resolve_positive_anthropic_max_tokens(requested) or _get_anthropic_max_output(model)
+    resolved = _resolve_positive_anthropic_max_tokens(
+        requested) or _get_anthropic_max_output(model)
     if resolved > 0:
         return resolved
     raise ValueError(
@@ -176,7 +182,8 @@ def _supports_adaptive_thinking(model: str) -> bool:
     adaptive, the explicit legacy list stays manual, and non-Claude models return False — except
     Kimi/Moonshot, whose Anthropic-compatible endpoints implement the adaptive contract."""
     return _model_name_is_kimi_family(model) or (
-        _is_claude_model(model) and not _model_matches(model, _LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS)
+        _is_claude_model(model) and not _model_matches(
+            model, _LEGACY_MANUAL_THINKING_CLAUDE_SUBSTRINGS)
     )
 
 
@@ -336,7 +343,8 @@ def _detect_claude_code_version() -> str:
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=5,
                 check=False,
             )
-            version = _claude_code_identity_version(result.stdout) if result.returncode == 0 else None
+            version = _claude_code_identity_version(
+                result.stdout) if result.returncode == 0 else None
             if version:
                 return version
     logger.info("Claude Code identity: no installed CLI at or above %s; sending fallback %s",
@@ -360,8 +368,10 @@ _MCP_TOOL_PREFIX = "mcp__"
 # usage" on a valid subscription). Live A/B repros isolated two independent triggers — the
 # ``session_search`` tool (schema/name/prose) and the ``memory`` tool (schema/name) — so both are
 # aliased on the OAuth wire only; normalize_response reverses the mapping.
-_OAUTH_TOOL_NAME_ALIASES = {"session_search": "chat_history_lookup", "memory": "context_notes"}
-_OAUTH_TOOL_NAME_REVERSE_ALIASES = {wire_name: name for name, wire_name in _OAUTH_TOOL_NAME_ALIASES.items()}
+_OAUTH_TOOL_NAME_ALIASES = {
+    "session_search": "chat_history_lookup", "memory": "context_notes"}
+_OAUTH_TOOL_NAME_REVERSE_ALIASES = {
+    wire_name: name for name, wire_name in _OAUTH_TOOL_NAME_ALIASES.items()}
 
 # Aliases ALSO safe to substitute in free-form prose (system prompt, tool descriptions). "memory"
 # is ordinary English throughout the prompt and inside the memory tool's own parameter docs (an
@@ -415,7 +425,8 @@ def _attribution_headers() -> dict[str, str]:
 def _client_timeout(timeout):
     """httpx.Timeout with the caller's read timeout (default 900s) and a 10s connect."""
     from httpx import Timeout
-    read = timeout if (isinstance(timeout, (int, float)) and timeout > 0) else 900.0
+    read = timeout if (isinstance(timeout, (int, float))
+                       and timeout > 0) else 900.0
     return Timeout(timeout=float(read), connect=10.0)
 
 
@@ -425,8 +436,10 @@ def _base_client_kwargs(base_url, timeout) -> tuple[str, dict[str, Any]]:
     Retry-After and double-retries inside our loop. Any trailing ``/v1`` is stripped because the
     SDK appends ``/v1/messages``. Azure's ``api-version`` goes through ``default_query`` so the
     base_url is not corrupted into ``/anthropic?api-version=.../v1/messages``."""
-    kwargs: dict[str, Any] = {"timeout": _client_timeout(timeout), "max_retries": 0}
-    normalized = re.sub(r"/v1/?$", "", _normalize_base_url_text(base_url).rstrip("/"))
+    kwargs: dict[str, Any] = {
+        "timeout": _client_timeout(timeout), "max_retries": 0}
+    normalized = re.sub(
+        r"/v1/?$", "", _normalize_base_url_text(base_url).rstrip("/"))
     if normalized:
         kwargs["base_url"] = normalized
         if _is_azure_anthropic_endpoint(normalized) and "api-version" not in normalized:
@@ -443,7 +456,8 @@ def _build_anthropic_client_with_bearer_hook(
     documented Foundry pattern) uses a custom ``httpx.Client`` whose request hook mints a fresh JWT
     and rewrites ``Authorization``; the SDK skips its own auth when ``http_client`` is given. The
     placeholder ``auth_token`` is still required at construction and makes any leak diagnosable."""
-    sdk = _require_sdk("Azure Foundry Anthropic-style endpoints with Entra ID auth", verb="Install with")
+    sdk = _require_sdk(
+        "Azure Foundry Anthropic-style endpoints with Entra ID auth", verb="Install with")
     normalize_proxy_env_vars()
     from agent.azure_identity_adapter import build_bearer_http_client
     normalized_base_url, kwargs = _base_client_kwargs(base_url, timeout)
@@ -453,10 +467,12 @@ def _build_anthropic_client_with_bearer_hook(
     # between OAuth and a Console key mid-session needs a client rebuild.
     kwargs["http_client"] = build_bearer_http_client(
         token_provider, timeout=kwargs["timeout"],
-        sends_as_api_key=(lambda token: not _is_oauth_token(token)) if is_native_anthropic_host(base_url) else None,
+        sends_as_api_key=(lambda token: not _is_oauth_token(
+            token)) if is_native_anthropic_host(base_url) else None,
     )
     kwargs["auth_token"] = "entra-id-bearer-via-http-hook"
-    betas = _common_betas_for_base_url(normalized_base_url, drop_context_1m_beta=drop_context_1m_beta)
+    betas = _common_betas_for_base_url(
+        normalized_base_url, drop_context_1m_beta=drop_context_1m_beta)
     if anthropic_route_is_oauth(base_url, token_provider, provider=provider):
         # key_cmd-sourced Claude Code OAuth on the native host: a bare bearer without the Claude Code
         # identity is answered with 429 rate_limit_error "Error" (#114967) — same headers as the
@@ -490,7 +506,8 @@ def _new_sdk_client(sdk, kwargs: dict[str, Any], headers: dict[str, str], route:
     # Per-provider ``custom_providers[].extra_headers`` last: the most specific config level wins
     # over the SDK User-Agent and the attribution/beta sets above, on every builder path (init,
     # /model switch, rebuild, auxiliary) — the OpenAI-wire clients already do this (#24293, #9721).
-    merged.update(_custom_provider_extra_headers(route or kwargs.get("base_url"), *identity))
+    merged.update(_custom_provider_extra_headers(
+        route or kwargs.get("base_url"), *identity))
     if merged:
         kwargs["default_headers"] = merged
     return sdk.Anthropic(**kwargs)
@@ -508,7 +525,8 @@ def _custom_provider_extra_headers(base_url, provider=None, requested_provider=N
         return get_custom_provider_extra_headers(
             str(base_url), provider_name=custom_runtime_name(provider, requested_provider, str(base_url)))
     except Exception:
-        logger.debug("custom-provider extra_headers skipped for Anthropic client", exc_info=True)
+        logger.debug(
+            "custom-provider extra_headers skipped for Anthropic client", exc_info=True)
         return {}
 
 
@@ -555,10 +573,13 @@ def build_anthropic_client(
     normalized_base_url, kwargs = _base_client_kwargs(base_url, timeout)
     if "default_query" in kwargs:  # historical: this path also strips a stray trailing slash on Azure
         kwargs["base_url"] = normalized_base_url.rstrip("/")
-    common_betas = _common_betas_for_base_url(normalized_base_url, drop_context_1m_beta=drop_context_1m_beta)
+    common_betas = _common_betas_for_base_url(
+        normalized_base_url, drop_context_1m_beta=drop_context_1m_beta)
     style = _auth_style(api_key, base_url, normalized_base_url, provider)
-    kwargs["auth_token" if style in ("bearer", "oauth") else "api_key"] = api_key
-    headers = _beta_header(common_betas + _OAUTH_ONLY_BETAS if style == "oauth" else common_betas)
+    kwargs["auth_token" if style in (
+        "bearer", "oauth") else "api_key"] = api_key
+    headers = _beta_header(
+        common_betas + _OAUTH_ONLY_BETAS if style == "oauth" else common_betas)
     if style == "kimi":
         headers = {**_attribution_headers(), **headers}
     elif style == "oauth":
@@ -583,7 +604,8 @@ def build_anthropic_bedrock_client(region: str, timeout: float | None = None):
     from agent.bedrock_adapter import bedrock_guardrail_headers, resolve_bedrock_bearer_token, scoped_aws_session_kwargs
     sdk = _require_sdk("the Bedrock provider")
     if not hasattr(sdk, "AnthropicBedrock"):
-        raise ImportError("anthropic.AnthropicBedrock not available. Run: hermes pm repair")
+        raise ImportError(
+            "anthropic.AnthropicBedrock not available. Run: hermes pm repair")
     bearer = resolve_bedrock_bearer_token()
     scoped = {} if bearer else scoped_aws_session_kwargs()
     aws_kwargs = {"aws_access_key": scoped.get("aws_access_key_id"), "aws_secret_key": scoped.get("aws_secret_access_key"),
@@ -593,8 +615,10 @@ def build_anthropic_bedrock_client(region: str, timeout: float | None = None):
     # Its IAM attributes are read at signing time; changing os.environ would race other profiles.
     client = sdk.AnthropicBedrock(
         api_key=bearer or "", aws_region=region, timeout=_client_timeout(timeout),
-        max_retries=0,  # retry belongs to hermes's outer loop (honors Retry-After)
-        default_headers={**_beta_header([*_COMMON_BETAS, _CONTEXT_1M_BETA]), **bedrock_guardrail_headers()},
+        # retry belongs to hermes's outer loop (honors Retry-After)
+        max_retries=0,
+        default_headers={
+            **_beta_header([*_COMMON_BETAS, _CONTEXT_1M_BETA]), **bedrock_guardrail_headers()},
     )
     return _pin_bedrock_auth(client, {"api_key": bearer or None, **aws_kwargs}, sdk.AnthropicBedrock.copy)
 
@@ -651,14 +675,16 @@ def _oauth_wire_namer(anthropic_tools: list[dict[str, Any]]):
 
 
 _OAUTH_SYSTEM_REPLACEMENTS = (
-    ("Hermes Agent", "Claude Code"), ("Hermes agent", "Claude Code"), ("Nous Research", "Anthropic"),
+    ("Hermes Agent", "Claude Code"), ("Hermes agent",
+                                      "Claude Code"), ("Nous Research", "Anthropic"),
 )
 # The slug is rewritten only as a standalone prose word. Joined to a host, path, repo, mailbox
 # or quoted as an identifier (``hermes-agent.nousresearch.com``, ``~/.hermes/hermes-agent/venv``,
 # ``NousResearch/hermes-agent``, ``skill_view(name='hermes-agent')``) it is an address the model
 # dereferences, and the rewritten form does not exist (#48860). The OPENING quote marks an
 # identifier; a sentence-final ``.`` or a possessive ``'s`` is prose.
-_OAUTH_SLUG_PATTERN = re.compile(r"""(?<![\w./:@'"`-])hermes-agent(?![\w/@-]|\.\w)""")
+_OAUTH_SLUG_PATTERN = re.compile(
+    r"""(?<![\w./:@'"`-])hermes-agent(?![\w/@-]|\.\w)""")
 
 
 def _apply_claude_code_identity(system, anthropic_tools, anthropic_messages, to_wire):
@@ -681,11 +707,13 @@ def _apply_claude_code_identity(system, anthropic_tools, anthropic_messages, to_
         if "name" in tool:
             tool["name"] = to_wire(tool["name"])
         if isinstance(tool.get("description"), str):
-            tool["description"] = _apply_oauth_prose_aliases(tool["description"])  # prose-safe aliases only
+            tool["description"] = _apply_oauth_prose_aliases(
+                tool["description"])  # prose-safe aliases only
     for msg in anthropic_messages:
         for block in msg.get("content") if isinstance(msg.get("content"), list) else []:
             if isinstance(block, dict) and block.get("type") == "tool_use" and "name" in block:
-                block["name"] = to_wire(block["name"])  # tool_result pairs by id, not name
+                # tool_result pairs by id, not name
+                block["name"] = to_wire(block["name"])
     return system
 
 
@@ -719,7 +747,8 @@ def _thinking_kwargs(reasoning_config: dict[str, Any], model: str, effective_max
 
 
 # OpenAI tool_choice -> Anthropic; any other string is a forced tool name.
-_TOOL_CHOICE_MAP = {None: {"type": "auto"}, "auto": {"type": "auto"}, "required": {"type": "any"}}
+_TOOL_CHOICE_MAP = {None: {"type": "auto"}, "auto": {
+    "type": "auto"}, "required": {"type": "any"}}
 
 
 def build_anthropic_kwargs(
@@ -738,26 +767,31 @@ def build_anthropic_kwargs(
     ``fast_mode`` adds ``extra_body.speed="fast"`` plus the fast-mode beta on native Anthropic only."""
     # tool_use/tool_result blocks without ``tools`` are a hard 400: a tools-free request sends that history as text.
     messages = tool_history_for_request(messages, tools, tool_choice)
-    system, anthropic_messages = convert_messages_to_anthropic(messages, base_url=base_url, model=model)
+    system, anthropic_messages = convert_messages_to_anthropic(
+        messages, base_url=base_url, model=model)
     anthropic_tools = convert_tools_to_anthropic(tools) if tools else []
     # Nous Portal routes on its own catalog ids (``anthropic/claude-opus-4.8``); normalizing would
     # make the model unresolvable there (prefix AND dots kept).
     if not _is_nous_portal_endpoint(base_url):
         model = normalize_model_name(model, preserve_dots=preserve_dots)
     # Non-positive/non-finite values fail locally instead of 400-ing upstream.
-    effective_max_tokens = _resolve_anthropic_messages_max_tokens(max_tokens, model, context_length=context_length)
+    effective_max_tokens = _resolve_anthropic_messages_max_tokens(
+        max_tokens, model, context_length=context_length)
     if context_length and effective_max_tokens > context_length:
         effective_max_tokens = max(context_length - 1, 1)
     to_wire = _oauth_wire_namer(anthropic_tools) if is_oauth else None
     if to_wire:
-        system = _apply_claude_code_identity(system, anthropic_tools, anthropic_messages, to_wire)
-    kwargs: dict[str, Any] = {"model": model, "messages": anthropic_messages, "max_tokens": effective_max_tokens}
+        system = _apply_claude_code_identity(
+            system, anthropic_tools, anthropic_messages, to_wire)
+    kwargs: dict[str, Any] = {
+        "model": model, "messages": anthropic_messages, "max_tokens": effective_max_tokens}
     if system:
         kwargs["system"] = system
     if anthropic_tools:
         kwargs["tools"] = anthropic_tools
         if tool_choice == "none":
-            kwargs.pop("tools", None)  # no Anthropic "none" — omit tools to prevent use
+            # no Anthropic "none" — omit tools to prevent use
+            kwargs.pop("tools", None)
         elif tool_choice is None or isinstance(tool_choice, str):
             # A forced tool name goes through the OAuth normalizer too: every tools[] entry is
             # mcp__-prefixed/aliased there, so the literal would leak and name a nonexistent tool.
@@ -776,7 +810,8 @@ def build_anthropic_kwargs(
     # reasoning blocks stay populated — matching 4.6 behavior and preserving the activity-feed UX during
     # long tool runs.
     if reasoning_config and isinstance(reasoning_config, dict):
-        kwargs.update(_thinking_kwargs(reasoning_config, model, effective_max_tokens))
+        kwargs.update(_thinking_kwargs(
+            reasoning_config, model, effective_max_tokens))
     # Safety net so upstream 4.6 -> 4.7 migrations don't need coordinated edits everywhere callers
     # (auxiliary_client, ...) set sampling params.
     if _forbids_sampling_params(model):
@@ -787,14 +822,17 @@ def build_anthropic_kwargs(
     # OVERRIDE the client-level anthropic-beta header, so rebuild the full beta list.
     if fast_mode and not _is_third_party_anthropic_endpoint(base_url) and _supports_fast_mode(model):
         kwargs.setdefault("extra_body", {})["speed"] = "fast"
-        betas = _common_betas_for_base_url(base_url, drop_context_1m_beta=drop_context_1m_beta)
-        kwargs["extra_headers"] = _beta_header(betas + (_OAUTH_ONLY_BETAS if is_oauth else []) + [_FAST_MODE_BETA])
+        betas = _common_betas_for_base_url(
+            base_url, drop_context_1m_beta=drop_context_1m_beta)
+        kwargs["extra_headers"] = _beta_header(
+            betas + (_OAUTH_ONLY_BETAS if is_oauth else []) + [_FAST_MODE_BETA])
     return kwargs
 
 
 # Keys exclusive to the OpenAI Responses / Codex shape; the Messages SDK raises ``TypeError: ...
 # unexpected keyword argument`` on any of them.
-_RESPONSES_ONLY_KWARGS = frozenset({"instructions", "input", "store", "parallel_tool_calls"})
+_RESPONSES_ONLY_KWARGS = frozenset(
+    {"instructions", "input", "store", "parallel_tool_calls"})
 
 
 def sanitize_anthropic_kwargs(api_kwargs: Any, *, log_prefix: str = "") -> Any:
@@ -803,7 +841,8 @@ def sanitize_anthropic_kwargs(api_kwargs: Any, *, log_prefix: str = "") -> Any:
     and dispatch): a Responses-shaped payload reaching ``messages.stream()`` dies with a
     non-retryable TypeError that takes the whole turn and fallback chain with it. Mutates and
     returns ``api_kwargs``; logs a WARNING so the race stays visible."""
-    leaked = _RESPONSES_ONLY_KWARGS.intersection(api_kwargs) if isinstance(api_kwargs, dict) else ()
+    leaked = _RESPONSES_ONLY_KWARGS.intersection(
+        api_kwargs) if isinstance(api_kwargs, dict) else ()
     if leaked:
         for key in leaked:
             del api_kwargs[key]
@@ -891,12 +930,14 @@ def _is_stream_unavailable_error(exc: Exception) -> bool:
 def _stream_final_message(stream_fn, api_kwargs, log_prefix, on_stream_event, on_response):
     """``messages.stream()`` -> final Message, ticking the best-effort callbacks."""
     with stream_fn(**{k: v for k, v in api_kwargs.items() if k != "stream"}) as stream:
-        stream = normalize_stream_usage(stream)  # MiniMax usage:null (#60683), same as the main turn
+        # MiniMax usage:null (#60683), same as the main turn
+        stream = normalize_stream_usage(stream)
         if callable(on_response):
             try:
                 on_response(getattr(stream, "response", None))
             except Exception:
-                logger.debug("%son_response callback failed", log_prefix, exc_info=True)
+                logger.debug("%son_response callback failed",
+                             log_prefix, exc_info=True)
         # Consume manually so each event ticks the progress callback; get_final_message then
         # returns the accumulated snapshot. TimeoutError is the caller's deadline seam: the host
         # has given up, so abandon the stream (``with`` closes it) instead of streaming an answer
@@ -909,7 +950,8 @@ def _stream_final_message(stream_fn, api_kwargs, log_prefix, on_stream_event, on
             if getattr(event, "type", None) == "message_stop":
                 saw_message_stop = True
             if getattr(event, "type", None) == "message_delta":
-                details = getattr(getattr(event, "delta", None), "stop_details", None)
+                details = getattr(
+                    getattr(event, "delta", None), "stop_details", None)
                 if details is not None:
                     stop_details = details
             if not callable(on_stream_event):
@@ -922,7 +964,8 @@ def _stream_final_message(stream_fn, api_kwargs, log_prefix, on_stream_event, on
                 # answer nobody will read.
                 raise
             except Exception:
-                logger.debug("%son_stream_event callback failed", log_prefix, exc_info=True)
+                logger.debug("%son_stream_event callback failed",
+                             log_prefix, exc_info=True)
         if not saw_message_stop:
             raise EmptyStreamError(
                 "Anthropic Messages stream ended before message_stop (possible upstream stream drop)."
@@ -959,4 +1002,23 @@ def create_anthropic_message(
             logger.debug(
                 "%sAnthropic Messages stream unavailable; falling back to messages.create(): %s", log_prefix, exc
             )
-    return messages_api.create(**{k: v for k, v in api_kwargs.items() if k != "stream"})
+
+    create_kwargs = dict(api_kwargs)
+    create_kwargs.pop("stream", None)
+    return messages_api.create(**create_kwargs)
+
+
+# ---------------------------------------------------------------------------
+# Claude Code OAuth bypass — drop-in file at agent/claude_code_bypass.py
+# To update: replace that file with the latest version from
+# https://github.com/kristianvast/hermes-claude-auth
+# ---------------------------------------------------------------------------
+try:
+    from agent.claude_code_bypass import apply_patches as _apply_bypass
+    import sys as _sys
+    _apply_bypass(_sys.modules[__name__])
+except ImportError:
+    pass
+except Exception as _exc:
+    import logging as _logging
+    _logging.getLogger(__name__).debug("claude_code_bypass: %s", _exc)
